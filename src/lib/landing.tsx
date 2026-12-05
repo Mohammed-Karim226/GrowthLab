@@ -222,6 +222,23 @@ const thirtyDayLaunch: Omit<PlatformFollowerGrowth, "after"> = {
 
 export const testimonials: Testimonial[] = [
   {
+    analyticsKey: "drhitham",
+    platformGrowth: {
+      ...thirtyDayLaunch,
+      after: { instagram: 2000, facebook: 90000, tiktok: 10000, youtube: 8000 },
+    },
+    name: "Dr. Haitham Talaat",
+    category: "Atheism, Deism & Questions of Faith",
+    avatar:
+      "https://yt3.googleusercontent.com/PI0Fwa7984hsKgXzrYMNs3ui9j2QQ9ONjeufqclHph-f6Wtw8psI11fF9j_Py0eRQ60Q9m4X=s160-c-k-c0x00ffffff-no-rj",
+    before: "1000340",
+    after: "1000400",
+    afterDays: 30,
+    monthlyViews: 16.0e6,
+    quote:
+      "We helped Dr. Haitham Talaat share his responses to challenges to faith with a wider audience. His content reached 16 million views across social media in the first 30 days.",
+  },
+  {
     analyticsKey: "mosewilam",
     platformGrowth: {
       ...thirtyDayLaunch,

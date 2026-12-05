@@ -95,6 +95,37 @@ with `npm run db:apply -- supabase/migrations/<filename>.sql` and rerun the chec
 Register schema requirements for new migration files in
 `scripts/lib/migration-checks.mjs`; an unregistered migration fails the check.
 
+### Verified PostgreSQL connections
+
+The migration runner, migration checker, and report summary/deletion verification
+scripts share `scripts/lib/postgres-connection.mjs`. Remote connections require
+certificate-chain and hostname verification. If the database uses a private CA,
+set `PGSSLROOTCERT` to its PEM certificate path in `.env.local`, or use the URL's
+`sslrootcert` parameter. URL certificate paths take precedence; client certificate
+and key paths (`sslcert`/`sslkey`) remain supported. Paths resolve from the working
+directory. A certificate error stops the connection; configure the trusted CA
+instead of disabling verification.
+
+The helper parses the final host and credentials once. URL parameters cannot
+replace the client or its TLS configuration. `ssl=0`, `ssl=no-verify`, and
+`sslmode=disable/no-verify` are rejected for TLS connections. Other modes, including
+`require`, `prefer`, and `verify-ca`, are strengthened to `verify-full`, including
+when libpq compatibility is requested. Both Node and native pg clients receive
+explicit verification settings.
+Node certificate identity checks are bound to the effective database host,
+including IP literals and the `PGHOST` fallback when the URL omits its host.
+
+Only `db:migrations:check` permits plaintext by default for an effective host of
+`localhost`, `127.0.0.1`, or `::1`. Explicit localhost TLS options receive the same
+verification as remote connections. A URL with a localhost authority and a remote
+`host` query parameter is treated as remote. The optional native client's
+localhost plaintext mode retains libpq's existing environment/default behavior.
+
+Run `npm run test:postgres` for offline parser checks and synthetic TLS connection
+tests. These do not connect to the configured Supabase database. A successful
+local test does not verify the deployed schema, Storage policies, vault key
+rotation state, or Inngest signing configuration.
+
 If only `auth_client_id()` and `transition_report(...)` differ while the other
 `0008` schema requirements pass, rerun the updated checker first. If the
 function differences remain, apply `0013_restore_report_functions.sql` instead
@@ -116,6 +147,31 @@ npm.cmd run db:migrations:check
 If schema checks pass but the REST API still returns `PGRST202`, refresh the
 Supabase API schema cache in its SQL Editor with
 `NOTIFY pgrst, 'reload schema';`.
+
+### System health monitoring
+
+The admin **System health** overview checks integrations every 30 seconds and
+refreshes when the window regains focus or connectivity. **Refresh** requests a
+new server snapshot immediately. The issue list includes failed AI attempts and
+jobs in the last 24 hours, jobs queued more than 10 minutes past `available_at`,
+expired worker leases or processing longer than 10 minutes, unavailable telemetry,
+unresolved Sentry issues seen in the last 14 days, and configured model thresholds
+at or above 80%. Recent job failures link to the affected report for correction
+and re-analysis. Live service checks use read-only requests and generate no AI
+content. Inngest configuration checks alone do not prove worker delivery.
+
+The Sentry inbox requires `SENTRY_READ_AUTH_TOKEN` with `event:read` and
+`project:read`, plus matching `SENTRY_ORG`, `SENTRY_PROJECT`, and `SENTRY_REGION`
+(`us` or `eu`). A source-map upload token alone cannot read issues and is not used
+as a fallback. Set `NEXT_PUBLIC_SENTRY_DSN` and enable monitoring before building
+to capture browser errors. Public settings require rebuilding after a change.
+The overview reports missing read access as an issue instead of showing Sentry
+as healthy based on the DSN alone. A connected inbox verifies API access;
+confirm captured events in Sentry to verify error delivery.
+
+Run `npm run test:system`, `npm run test:sentry`, and `npm run typecheck` after
+monitoring changes. `npm run db:migrations:check` verifies the deployed usage
+ledger and job schema without changing the database.
 
 ### Summary persistence upgrade
 

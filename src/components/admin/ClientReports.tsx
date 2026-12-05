@@ -4,12 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { CalendarRange, ChevronRight, Crown } from "lucide-react";
+import { CalendarRange, ChevronRight, Crown, Pencil } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import CreateReportDialog from "@/components/admin/CreateReportDialog";
+import RenameReportDialog from "@/components/admin/RenameReportDialog";
 import { statusBadgeVariant } from "@/components/admin/status";
 import { formatDate, formatDateRange } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
@@ -46,6 +47,7 @@ export default function ClientReports({
   const tCommon = useTranslations("common");
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [renaming, setRenaming] = useState<ReportListItem | null>(null);
 
   return (
     <>
@@ -77,10 +79,10 @@ export default function ClientReports({
           ) : (
             <ul className="divide-y divide-white/[0.06]">
               {reports.map((report) => (
-                <li key={report.id}>
+                <li key={report.id} className="flex items-center gap-2 sm:gap-3">
                   <Link
                     href={`/${locale}/admin/reports/${report.id}`}
-                    className="group flex items-center justify-between gap-4 py-3.5"
+                    className="group flex min-w-0 flex-1 items-center justify-between gap-4 py-3.5"
                   >
                     <div className="min-w-0 space-y-1">
                       <p className="truncate text-sm text-slate-100 group-hover:text-white">
@@ -108,6 +110,10 @@ export default function ClientReports({
                       />
                     </div>
                   </Link>
+                  <Button type="button" variant="ghost" size="sm" className="shrink-0 text-slate-400 hover:text-white" onClick={() => setRenaming(report)}>
+                    <Pencil className="size-3.5" aria-hidden />
+                    {tReports("rename.action")}
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -132,6 +138,17 @@ export default function ClientReports({
           router.push(`/${locale}/admin/reports/${reportId}`);
         }}
       />
+      {renaming && (
+        <RenameReportDialog
+          key={renaming.id}
+          report={renaming}
+          onClose={() => setRenaming(null)}
+          onRenamed={() => {
+            setRenaming(null);
+            router.refresh();
+          }}
+        />
+      )}
     </>
   );
 }
