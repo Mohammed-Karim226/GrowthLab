@@ -91,10 +91,14 @@ export const updatePaymentPlanSchema = paymentPlanSchema.partial().extend({
   paidAt: z.string().datetime().nullable().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, "Nothing to update");
 
+const reportTitleSchema = z.string().trim().min(2).max(160);
+
+export const updateReportTitleSchema = z.object({ title: reportTitleSchema }).strict();
+
 export const createReportSchema = z
   .object({
     clientId: z.string().uuid(),
-    title: z.string().trim().min(2).max(160),
+    title: reportTitleSchema,
     periodStart: isoDate,
     periodEnd: isoDate,
   })

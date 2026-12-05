@@ -11,9 +11,9 @@ import {
 } from "./followers";
 import type { Database } from "@/types/database";
 
-// Only these existing public testimonials may expose their audience totals.
+// Only these public testimonials use audience totals from published reports.
 // Names are exact, case-insensitive matches; ambiguous matches are left empty.
-const creators: Record<TestimonialKey, readonly string[]> = {
+const creators: Partial<Record<TestimonialKey, readonly string[]>> = {
   mosewilam: ["MoSewilam", "Mo Sewilam"],
   "omar-jehad": ["Omar Jehad"],
   "mohammed-rifaat": ["Mohammed Rifaat", "Mohamed Rifaat"],

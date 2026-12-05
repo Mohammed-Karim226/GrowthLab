@@ -1,6 +1,6 @@
 import type { Platform } from "@/types/database";
 
-export type TestimonialKey = "mosewilam" | "omar-jehad" | "mohammed-rifaat" | "mind";
+export type TestimonialKey = "drhitham" | "mosewilam" | "omar-jehad" | "mohammed-rifaat" | "mind";
 export type PlatformFollowers = Record<Platform, number | null>;
 export type TestimonialFollowers = Partial<Record<TestimonialKey, PlatformFollowers>>;
 export type PlatformFollowerGrowth = {

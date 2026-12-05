@@ -31,7 +31,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -81,10 +81,20 @@ const platformItems = [
   },
 ] as const;
 
-function compactNumber(value: string) {
-  const numeric = Number(value.toLowerCase().replace("k", ""));
-  if (Number.isNaN(numeric)) return value;
-  return value.toLowerCase().includes("k") ? numeric * 1000 : numeric;
+const audienceExponents: Record<string, number> = { k: 3, m: 6, b: 9 };
+// Keep every digit of whole counts, including counts displayed in trillions.
+const compactCountOptions = { notation: "compact", maximumFractionDigits: 12 } as const;
+
+function formatAudienceCount(value: string, format: ReturnType<typeof useFormatter>) {
+  const [, digits, suffix = ""] = /^(\d+(?:\.\d+)?)([kmb])?$/i.exec(value.trim()) ?? [];
+  const count = Number(`${digits}e${audienceExponents[suffix.toLowerCase()] ?? 0}`);
+
+  if (!Number.isFinite(count)) return { count: null, compact: value, exact: value };
+  return {
+    count,
+    compact: format.number(count, compactCountOptions),
+    exact: format.number(count),
+  };
 }
 
 const AUTOPLAY_MS = 5200;
@@ -96,12 +106,26 @@ export default function TestimonialsSection({
   const locale = useLocale();
   const isRTL = locale === "ar";
   const t = useTranslations("testimonials");
+  const format = useFormatter();
   const prefersReducedMotion = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [achievementOpen, setAchievementOpen] = useState(false);
 
-  const stories = useMemo(() => testimonials.slice(0, 6), [testimonials]);
+  const stories = useMemo(() => testimonials.slice(0, 6).map((item) => {
+    const before = formatAudienceCount(item.before, format);
+    const after = formatAudienceCount(item.after, format);
+    const audience = isRTL
+      ? `${after.compact} ← ${before.compact}`
+      : `${before.compact} → ${after.compact}`;
+    return {
+      ...item,
+      audienceBefore: before,
+      audienceAfter: after,
+      audience,
+      audienceTitle: t("followerRange", { before: before.exact, after: after.exact }),
+    };
+  }), [format, isRTL, t, testimonials]);
   const active = stories[activeIndex] ?? stories[0];
 
   useEffect(() => {
@@ -138,13 +162,25 @@ export default function TestimonialsSection({
 
   if (!active) return null;
 
-  const before = compactNumber(active.before);
-  const after = compactNumber(active.after);
+  const before = active.audienceBefore.count;
+  const after = active.audienceAfter.count;
+  const views = active.monthlyViews;
   const activeFollowers = followers[active.analyticsKey];
-  const lift =
-    typeof before === "number" && typeof after === "number" && before > 0
-      ? Math.round(((after - before) / before) * 100)
+  const quoteAttributionKey = `items.${activeIndex}.quoteAttribution`;
+  const viewsLabelKey = `items.${activeIndex}.viewsLabel`;
+  const growthRatio =
+    before !== null && after !== null && before > 0
+      ? (after - before) / before
       : null;
+  const growthValue = growthRatio === null
+    ? active.audienceAfter.compact
+    : new Intl.NumberFormat(locale, {
+        style: "percent",
+        signDisplay: "exceptZero",
+        ...(Math.abs(growthRatio) < 0.01
+          ? { maximumSignificantDigits: 1 }
+          : { maximumFractionDigits: 0 }),
+      }).format(growthRatio);
 
   return (
     <section
@@ -258,9 +294,12 @@ export default function TestimonialsSection({
                     <span className="text-[10px] uppercase tracking-[0.22em] text-slate-500">
                       {t("now")}
                     </span>
-                    <span className="text-sm font-bold text-emerald-300">
-                      {item.after}
-                    </span>
+                    <bdi
+                      className="text-sm font-bold text-emerald-300"
+                      title={item.audienceAfter.exact}
+                    >
+                      {item.audienceAfter.compact}
+                    </bdi>
                   </div>
                 </motion.button>
               );
@@ -329,8 +368,17 @@ export default function TestimonialsSection({
                   )}
 
                   <div className="grid grid-cols-2 gap-3">
-                    <MetricPill label={t("before")} value={active.before} />
-                    <MetricPill label={t("now")} value={active.after} active />
+                    <MetricPill
+                      label={t("before")}
+                      value={active.audienceBefore.compact}
+                      valueTitle={active.audienceBefore.exact}
+                    />
+                    <MetricPill
+                      label={t("now")}
+                      value={active.audienceAfter.compact}
+                      valueTitle={active.audienceAfter.exact}
+                      active
+                    />
                   </div>
                 </div>
               </div>
@@ -348,6 +396,11 @@ export default function TestimonialsSection({
                   <blockquote className="mt-8 text-xl leading-9 text-slate-100 sm:text-2xl sm:leading-10">
                     &ldquo;{t(`items.${activeIndex}.quote`)}&rdquo;
                   </blockquote>
+                  {t.has(quoteAttributionKey) && (
+                    <p className="mt-2 text-sm font-semibold text-slate-300">
+                      {t(quoteAttributionKey)}
+                    </p>
+                  )}
                 </div>
 
                 <PlatformAudienceResults
@@ -360,29 +413,29 @@ export default function TestimonialsSection({
                   <SignalCard
                     icon={<TrendingUp className="h-5 w-5" />}
                     label={t("growth")}
-                    value={lift !== null ? `+${lift}%` : active.after}
+                    value={growthValue}
+                    valueTitle={growthRatio === null ? active.audienceAfter.exact : undefined}
                     tone="cyan"
                   />
                   <SignalCard
                     icon={<Eye className="h-5 w-5" />}
-                    label={t("monthlyViews")}
-                    value={active.monthlyViews?.toLocaleString() ?? "-"}
+                    label={t(t.has(viewsLabelKey) ? viewsLabelKey : "monthlyViews")}
+                    value={views === undefined ? "-" : format.number(views, compactCountOptions)}
+                    valueTitle={views === undefined ? undefined : format.number(views)}
                     tone="emerald"
                   />
                   <SignalCard
                     icon={<Users className="h-5 w-5" />}
                     label={t("audience")}
-                    value={
-                      isRTL
-                        ? `${active.after} ← ${active.before}`
-                        : `${active.before} → ${active.after}`
-                    }
+                    value={active.audience}
+                    valueTitle={active.audienceTitle}
                     tone="gold"
                   />
                   <SignalCard
                     icon={<Radar className="h-5 w-5" />}
                     label={t("afterLabel", { days: active.afterDays })}
-                    value={active.after}
+                    value={active.audienceAfter.compact}
+                    valueTitle={active.audienceAfter.exact}
                     tone="violet"
                   />
                   <motion.div
@@ -472,10 +525,8 @@ export default function TestimonialsSection({
                 <p className="truncate text-sm font-semibold text-white">
                   {t(`items.${index}.name`)}
                 </p>
-                <p className="truncate text-xs text-slate-400">
-                  {isRTL
-                    ? `${item.after} ← ${item.before}`
-                    : `${item.before} → ${item.after}`}
+                <p className="truncate text-xs text-slate-400" title={item.audienceTitle}>
+                  {item.audience}
                 </p>
               </div>
             </button>
@@ -649,10 +700,12 @@ function CarouselArrow({
 function MetricPill({
   label,
   value,
+  valueTitle,
   active,
 }: {
   label: string;
   value: string;
+  valueTitle: string;
   active?: boolean;
 }) {
   return (
@@ -666,6 +719,7 @@ function MetricPill({
         {label}
       </p>
       <p
+        title={valueTitle}
         className={cn(
           "mt-2 text-2xl font-bold",
           active ? "text-emerald-300" : "text-white",
@@ -681,11 +735,13 @@ function SignalCard({
   icon,
   label,
   value,
+  valueTitle,
   tone,
 }: {
   icon: ReactNode;
   label: string;
   value: string;
+  valueTitle?: string;
   tone: "cyan" | "gold" | "violet" | "emerald";
 }) {
   const toneClass = {
@@ -708,7 +764,9 @@ function SignalCard({
       <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400">
         {label}
       </p>
-      <p className="mt-1.5 text-lg font-semibold text-white">{value}</p>
+      <p className="mt-1.5 text-lg font-semibold text-white" title={valueTitle}>
+        {value}
+      </p>
     </div>
   );
 }

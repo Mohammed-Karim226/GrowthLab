@@ -1,10 +1,38 @@
 import { z } from "zod";
-import { apiError, apiOk, notFound, withAdmin } from "@/lib/api";
+import { apiError, apiOk, notFound, parseBody, withAdmin, writeAuditLog } from "@/lib/api";
 import { cleanupReportDeletion } from "@/lib/reports/deletion-cleanup";
 import { errorCategory, logEvent } from "@/lib/security/logging";
 import { createClient } from "@/lib/supabase/server";
+import { updateReportTitleSchema } from "@/lib/validation/schemas";
+import type { ReportRow } from "@/types/database";
 
 type Params = { params: Promise<{ reportId: string }> };
+
+export const PATCH = withAdmin<[Params]>("renameReport", async (session, request, { params }) => {
+  const { reportId } = await params;
+  if (!z.string().uuid().safeParse(reportId).success) return notFound();
+  const parsed = await parseBody(request, updateReportTitleSchema);
+  if (!parsed.ok) return parsed.response;
+
+  const supabase = await createClient();
+  const { data: report, error } = await supabase
+    .from("reports")
+    .update({ title: parsed.data.title })
+    .eq("id", reportId)
+    .select("*")
+    .maybeSingle<ReportRow>();
+  if (error) throw error;
+  if (!report) return notFound();
+
+  await writeAuditLog(supabase, {
+    actor_id: session.userId,
+    action: "REPORT_RENAMED",
+    entity_type: "report",
+    entity_id: report.id,
+    metadata: { clientId: report.client_id, title: report.title },
+  });
+  return apiOk({ report });
+});
 
 export const DELETE = withAdmin<[Params]>("deleteReport", async (_session, _request, { params }) => {
   const { reportId } = await params;
